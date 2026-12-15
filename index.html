@@ -54,6 +54,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 .mp{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
 .paste{margin-top:8px;border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mut);cursor:pointer;outline:none}
 .paste:focus,.paste.over{border-color:var(--acc);color:var(--acc)}
+.cuw{position:relative;width:min(100%,260px);aspect-ratio:4413092/6585252;margin:8px auto 0;cursor:crosshair;border-radius:6px;overflow:hidden;outline-offset:2px}
+.mp .cuw img{width:100%;height:100%;max-height:none;object-fit:cover;margin:0;border-radius:0}
+.cut{position:absolute;transform:translate(-50%,calc(-100% - 12px));background:#8E1D58;color:#fff;font:700 12px Arial,sans-serif;padding:4px 10px;border:1px solid #000;white-space:nowrap;pointer-events:none}
+.cut::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:#8E1D58}
+.cut.below{transform:translate(-50%,12px)}.cut.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#8E1D58}
 .mp img{display:block;max-height:140px;max-width:100%;margin:8px auto 0;border-radius:6px}
 .st{font-size:13px;color:var(--mut);margin-top:8px}
 .st.err{color:var(--bad)}
@@ -81,7 +86,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
  </section>
 
  <section class="card"><h2>2 · Site photos</h2>
-  <div class="mp" style="margin-bottom:14px"><label class="f">Site close-up image <span style="color:var(--bad)">* required</span><br><span class="hint">Goes in the right half of the Location slide, next to the marked Qatar map. Use your image with the Location arrow already on it.</span></label><div class="paste" id="mapQp" tabindex="0" role="button" aria-label="Paste the site close-up image">Copy the close-up image, then click here and press Ctrl+V (⌘V on Mac)<br><span class="hint">You can also paste anywhere on this page, drop the image here, or choose a file below</span></div><div class="bar" style="margin-top:8px"><button class="btn sec" id="mapQpb" type="button">Paste image</button><input type="file" accept="image/*" id="mapQ"></div><span class="st" id="mapQs"></span><img id="mapQi" class="hid" alt="Site close-up preview"></div>
+  <div class="mp" style="margin-bottom:14px"><label class="f">Site close-up image <span style="color:var(--bad)">* required</span><br><span class="hint">Goes in the right half of the Location slide, next to the marked Qatar map. After adding it, tap the highlighted area in the preview to place the "Location" label there.</span></label><div class="paste" id="mapQp" tabindex="0" role="button" aria-label="Paste the site close-up image">Copy the close-up image, then click here and press Ctrl+V (⌘V on Mac)<br><span class="hint">You can also paste anywhere on this page, drop the image here, or choose a file below</span></div><div class="bar" style="margin-top:8px"><button class="btn sec" id="mapQpb" type="button">Paste image</button><input type="file" accept="image/*" id="mapQ"></div><span class="st" id="mapQs"></span><div id="mapQw" class="cuw hid" tabindex="0" role="button" aria-label="Tap where the Location label should point. Arrow keys move it."><img id="mapQi" alt="Site close-up preview"><span class="cut" id="mapQt">Location</span></div></div>
   <div class="drop" id="drop">Tap or drop the site photos here<br><span class="hint">JPEG/PNG · they are arranged automatically by the time each photo was taken</span></div>
   <input type="file" id="file" accept="image/*" multiple class="hid">
   <div class="bar" style="margin-top:10px"><button class="btn sec" id="sortBtn" type="button">Re-sort by time</button><button class="btn sec" id="clearBtn" type="button">Clear all</button><span class="st" id="phSt"></span></div>
@@ -160,6 +165,17 @@ function readExifGps(buf){
   return null;
 }
 const rep=(s,k,v)=>s.split('{{'+k+'}}').join(esc(v));
+// "Location" callout: box above the point (below when there is no room), pointer tip on the point
+const LOC_W=914400,LOC_H=272748,LOC_GAP=250000,SITE_H=6585252;
+function locBelow(fy){return fy*SITE_H-LOC_GAP-LOC_H<0}
+function placeLoc(sp,X,Y,W,H,m){
+  m=m||{x:.5,y:.5};const px=X+m.x*W,py=Y+m.y*H;
+  const cy=locBelow(m.y)?py+LOC_GAP+LOC_H/2:py-LOC_GAP-LOC_H/2;
+  const cx=Math.min(Math.max(px,X+LOC_W/2),X+W-LOC_W/2);
+  return sp.replace(/<a:off x="-?\d+" y="-?\d+"\/><a:ext cx="\d+" cy="\d+"\/>/,`<a:off x="${Math.round(cx-LOC_W/2)}" y="${Math.round(cy-LOC_H/2)}"/><a:ext cx="${LOC_W}" cy="${LOC_H}"/>`)
+    .replace(/<a:gd name="adj1" fmla="val -?\d+"\/>/,`<a:gd name="adj1" fmla="val ${Math.round((px-cx)/LOC_W*100000)}"/>`)
+    .replace(/<a:gd name="adj2" fmla="val -?\d+"\/>/,`<a:gd name="adj2" fmla="val ${Math.round((py-cy)/LOC_H*100000)}"/>`);
+}
 function cropAttrs(iw,ih,fw,fh){
   const ir=iw/ih,fr=fw/fh;let l=0,t=0;
   if(ir>fr)l=Math.round((1-fr/ir)/2*100000);else t=Math.round((1-ir/fr)/2*100000);
@@ -209,7 +225,9 @@ async function buildPptx(JSZip,tplB64,d){
   });
   if(useMaps){
     if(d.mapImg){
-      let s3=fill(s3src).replace(/<p:sp><p:nvSpPr><p:cNvPr id="\d+" name="(?:Rounded Rectangle 9|Rectangular Callout 10)"[\s\S]*?<\/p:sp>/g,'');
+      let s3=fill(s3src).replace(/<p:sp><p:nvSpPr><p:cNvPr id="(?:16|17)" name="[^"]*"[\s\S]*?<\/p:sp>/g,'');
+      const locSp=(s3.match(/<p:sp><p:nvSpPr><p:cNvPr id="10" name="Rectangular Callout 10"[\s\S]*?<\/p:sp>/)||[''])[0];
+      if(locSp)s3=s3.replace(locSp,d.mapSite?placeLoc(locSp,4744933,272748,4413092,6585252,d.siteMark):'');
       s3=s3.replace('<a:srcRect/>',cropAttrs(d.mapImg.w,d.mapImg.h,4754963,6594868));
       if(d.mapSite)s3=s3.replace('</a:blip><a:stretch><a:fillRect/></a:stretch>','</a:blip>'+cropAttrs(d.mapSite.w,d.mapSite.h,4413092,6585252)+'<a:stretch><a:fillRect/></a:stretch>');
       else s3=s3.replace(/<p:pic><p:nvPicPr><p:cNvPr id="3" name="Picture 2">[\s\S]*?<\/p:pic>/,'');
@@ -221,6 +239,8 @@ async function buildPptx(JSZip,tplB64,d){
       if(Math.abs(ir/fr-1)>0.08){if(ir>fr)h=Math.round(FW/ir);else w=Math.round(FH*ir);}
       const x=Math.round((FW-w)/2),y=FY+Math.round((FH-h)/2);
       let sx=t4.replace('<a:off x="0" y="272748"/><a:ext cx="9144000" cy="6585252"/>',`<a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/>`).replace(/<p:sp><p:nvSpPr><p:cNvPr id="5" name="Rectangular Callout 10"[\s\S]*?<\/p:sp>/,'');
+      const locSp=(fill(s3src).match(/<p:sp><p:nvSpPr><p:cNvPr id="10" name="Rectangular Callout 10"[\s\S]*?<\/p:sp>/)||[''])[0];
+      if(d.mapSite&&locSp)sx=sx.replace('</p:spTree>',placeLoc(locSp.replace('id="10"','id="50"'),x,y,w,h,d.siteMark)+'</p:spTree>');
       put('ppt/slides/slide99.xml',sx);
       put('ppt/slides/_rels/slide99.xml.rels',t4r.replace('../media/PHOTO','../media/location_map.jpg'));
       put('ppt/media/location_map.jpg',im.blob);
@@ -365,13 +385,18 @@ $('readBtn').onclick=()=>readFromPhotos(false);
 
 // ---------- maps ----------
 function mapInput(inp,img,key){
-  const set=async f=>{if(!f){S[key]=null;img.classList.add('hid');return}
-    try{const r=await shrink(f,1600,.88);S[key]=r;img.src=URL.createObjectURL(r.blob);img.classList.remove('hid');return true}catch(e){S[key]=null;img.classList.add('hid');alert('That image could not be read. Please use JPEG or PNG.')}};
+  const box=img.closest('.cuw')||img;
+  const set=async f=>{if(!f){S[key]=null;box.classList.add('hid');return}
+    try{const r=await shrink(f,1600,.88);S[key]=r;img.src=URL.createObjectURL(r.blob);box.classList.remove('hid');if(img.onset)img.onset();return true}catch(e){S[key]=null;box.classList.add('hid');alert('That image could not be read. Please use JPEG or PNG.')}};
   inp.onchange=()=>set(inp.files[0]);
   return set;
 }
 {
-  const setSite=mapInput($('mapQ'),$('mapQi'),'mapSite'),pz=$('mapQp'),ps=$('mapQs');
+  const setSite=mapInput($('mapQ'),$('mapQi'),'mapSite'),pz=$('mapQp'),ps=$('mapQs'),cw=$('mapQw'),tag=$('mapQt');
+  const place=()=>{const m=S.siteMark;tag.style.left=(m.x*100)+'%';tag.style.top=(m.y*100)+'%';tag.classList.toggle('below',locBelow(m.y))};
+  $('mapQi').onset=()=>{S.siteMark={x:.5,y:.5};place()};
+  cw.onclick=e=>{const b=cw.getBoundingClientRect(),c=v=>Math.min(1,Math.max(0,v));S.siteMark={x:c((e.clientX-b.left)/b.width),y:c((e.clientY-b.top)/b.height)};place()};
+  cw.onkeydown=e=>{const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!k)return;e.preventDefault();const m=S.siteMark,c=v=>Math.min(1,Math.max(0,v));S.siteMark={x:c(m.x+k[0]*.02),y:c(m.y+k[1]*.02)};place()};
   const take=async(f,how)=>{$('mapQ').value='';ps.className='st';ps.textContent='';if(await setSite(f))ps.textContent='Close-up image '+how+'.'};
   const imgOf=items=>{for(const it of items||[])if(it.kind==='file'&&it.type.startsWith('image/'))return it.getAsFile()};
   document.addEventListener('paste',e=>{const f=imgOf(e.clipboardData&&e.clipboardData.items);if(!f)return;e.preventDefault();take(f,'pasted')});
@@ -435,7 +460,7 @@ const QMAP="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDA
 $('go').onclick=async()=>{
   const d={type:S.type,permit:S.permit,acceptable:S.acceptable,authority:authC.get(),contractor:conC.get(),project:projC.get()||'N/A',
     remarks:$('remarks').value.trim(),location:$('loc').value.trim(),date:$('date').value,ro:$('ro').value.trim(),
-    inspector:$('insp').value.trim(),sr:[...$('sr').querySelectorAll('input:checked')].map(i=>i.value),photos:S.photos,mapImg:S.mapImg,mapSite:S.mapSite};
+    inspector:$('insp').value.trim(),sr:[...$('sr').querySelectorAll('input:checked')].map(i=>i.value),photos:S.photos,mapImg:S.mapImg,mapSite:S.mapSite,siteMark:S.siteMark};
   const miss=[];
   if(!d.authority)miss.push('Service authority');if(!d.contractor)miss.push('Contractor');if(!d.ro)miss.push('RO application number');
   if(!d.location)miss.push('Location');if(!d.date)miss.push('Inspection date');if(!d.inspector)miss.push('Inspector name');
