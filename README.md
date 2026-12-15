@@ -8,7 +8,7 @@ It runs entirely in the browser: no server, nothing is uploaded anywhere.
 - **Service authority, contractor and project** lists are saved in the browser (`localStorage`). Project has an **N/A** option.
 - **Sr. Engineer** is fixed: Shahzad Khan, Kareem Ahmed, Hani Abuhamaid.
 - Add the site photos: they are **arranged by the time taken** (EXIF date, else file date) and can be reordered.
-- **Location slide:** the Qatar map is marked automatically (red dotted box + "Site Location" tag) from GPS data, and your site close-up image goes in the right half.
+- **Location slide:** the Qatar map is marked automatically (red dotted box + "Site Location" tag) from GPS data, and your site close-up image (required) goes in the right half. Paste it or choose a file, then tap the highlighted area in the preview to place the "Location" label there.
 - Final slide wording follows the result:
   - Acceptable: "Site was inspected and found satisfactory." / "We can issue the WCC|FCC Under RO Application No. ..."
   - Not acceptable: "Site was inspected and found unsatisfactory." / "We cannot issue the WCC|FCC Under RO Application No. ..."
