@@ -20,7 +20,7 @@ Open `index.html` in a browser, or host it with **GitHub Pages**:
 3. Open `https://<your-user>.github.io/<repo>/`.
 
 ## Notes
-- Reading the **date, location, RO number and GPS stamped on photos** is done by Claude when the page runs inside claude.ai. On GitHub Pages that step is not available, so type those three fields. The map is then marked only if the photos carry GPS EXIF data.
+- The **date, location, RO number and GPS stamped on photos** are read automatically when you add the photos. Inside claude.ai Claude reads them; on GitHub Pages the page reads them in your browser with [Tesseract.js](https://github.com/naptha/tesseract.js) text recognition (about 10 MB downloaded the first time; photos never leave your device). Location is "Zone NN", or the municipality name when no zone is stamped. Always check the fields.
 - The Qatar map position is an **approximate** conversion of GPS to the map image (about 10 km), meant to show the general zone area only.
 - JPEG/PNG photos only (HEIC is not supported).
 - Uses [JSZip](https://stuk.github.io/jszip/) from cdnjs to write the `.pptx`.
