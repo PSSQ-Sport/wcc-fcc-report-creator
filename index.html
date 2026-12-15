@@ -78,14 +78,18 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
   <div id="remBox" class="hid" style="margin-top:14px"><label class="f">Remarks / reason <span class="hint">(shown on the final slide when Not Acceptable)</span></label><textarea id="remarks" rows="3" placeholder="e.g. Reinstatement incomplete, debris not cleared"></textarea></div>
  </section>
 
- <section class="card"><h2>2 · Site photos</h2>
+ <section class="card"><h2>2 · Site close-up image</h2>
+  <div class="mp"><label class="f">Site close-up image <span style="color:var(--bad)">* required</span><br><span class="hint">Goes in the right half of the Location slide, next to the marked Qatar map. Use your image with the Location arrow already on it.</span></label><input type="file" accept="image/*" id="mapQ"><img id="mapQi" class="hid" alt="Site close-up preview"></div>
+ </section>
+
+ <section class="card"><h2>3 · Site photos</h2>
   <div class="drop" id="drop">Tap or drop the site photos here<br><span class="hint">JPEG/PNG · they are arranged automatically by the time each photo was taken</span></div>
   <input type="file" id="file" accept="image/*" multiple class="hid">
   <div class="bar" style="margin-top:10px"><button class="btn sec" id="sortBtn" type="button">Re-sort by time</button><button class="btn sec" id="clearBtn" type="button">Clear all</button><span class="st" id="phSt"></span></div>
   <div class="photos" id="photos"></div>
  </section>
 
- <section class="card"><h2>3 · Read from the photos</h2>
+ <section class="card"><h2>4 · Read from the photos</h2>
   <p class="st" style="margin-top:0">Date, location, RO number and GPS are stamped on the photos. Claude reads them for you, and the GPS marks the Qatar map on the Location slide. Check and correct the three fields if needed.</p>
   <div class="bar" style="margin-bottom:12px"><button class="btn" id="readBtn" type="button" disabled>Read details from photos</button><span class="st" id="readSt"></span><span class="st" id="mapSt" style="display:block;width:100%;margin:0"></span></div>
   <div class="grid">
@@ -93,10 +97,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
    <div><label class="f">Location <span class="hint">(e.g. Zone 71)</span></label><input type="text" id="loc"></div>
    <div><label class="f">RO application no.</label><input type="text" id="ro" inputmode="numeric"></div>
   </div>
-  <div class="mp" style="margin-top:14px"><label class="f">Site close-up image <span class="hint">(optional · goes in the right half of the Location slide, next to the marked Qatar map)</span></label><input type="file" accept="image/*" id="mapQ"><img id="mapQi" class="hid" alt="Site close-up preview"></div>
  </section>
 
- <section class="card"><h2>4 · Team</h2>
+ <section class="card"><h2>5 · Team</h2>
   <div class="grid">
    <div><label class="f">Inspector name</label><input type="text" id="insp" autocomplete="name"></div>
    <div><label class="f">Sr. Engineer</label><div class="checks" id="sr"></div></div>
@@ -423,7 +426,7 @@ $('go').onclick=async()=>{
   const miss=[];
   if(!d.authority)miss.push('Service authority');if(!d.contractor)miss.push('Contractor');if(!d.ro)miss.push('RO application number');
   if(!d.location)miss.push('Location');if(!d.date)miss.push('Inspection date');if(!d.inspector)miss.push('Inspector name');
-  if(!d.sr.length)miss.push('Sr. Engineer');if(!d.photos.length)miss.push('At least one photo');
+  if(!d.sr.length)miss.push('Sr. Engineer');if(!d.mapSite)miss.push('Site close-up image');if(!d.photos.length)miss.push('At least one photo');
   const mb=$('miss');
   if(miss.length){mb.textContent='Please complete: '+miss.join(', ')+'.';mb.classList.remove('hid');mb.scrollIntoView({block:'center'});return}
   mb.classList.add('hid');
