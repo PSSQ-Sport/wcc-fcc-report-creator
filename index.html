@@ -355,7 +355,7 @@ $('sortBtn').onclick=()=>{sortPhotos();renderPhotos()};
 $('clearBtn').onclick=()=>{S.photos.forEach(p=>URL.revokeObjectURL(p.url));S.photos=[];S.autoRead=false;renderPhotos();$('readBtn').disabled=true};
 
 // ---------- read details from photos ----------
-function setField(id,v){if(v&&!S.touched[id])$(id).value=v}
+function setField(id,v){if(v&&!S.touched[id]){$(id).value=v;if(id==='loc'&&window.markZone)markZone(v)}}
 // ---------- reading stamped text without Claude (in-browser OCR) ----------
 const TESS='https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
 let tessW=null;
@@ -502,14 +502,34 @@ const QMAP="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDA
   $('qclear').onclick=()=>{S.mapManual=true;box=null;S.mapImg=null;draw();$('mapSt').textContent='Marking cleared.'};
   // Approximate map calibration for this Qatar map image (515 x 705 px)
   const mx=lon=>72+(lon-50.78)*419,my=lat=>370-(lat-25.29)*445;
-  window.autoMark=g=>{
-    if(S.mapManual||!g||!base.width)return;
-    const px=mx(g.lon)*SC,py=my(g.lat)*SC,W=cv.width,H=cv.height;
+  window.autoMark=(g,msg,from,xy)=>{
+    if(S.mapManual||(!g&&!xy)||!base.width)return;
+    if(from==='zone'&&S.mapFrom==='gps')return;
+    const px=(xy?xy[0]:mx(g.lon))*SC,py=(xy?xy[1]:my(g.lat))*SC,W=cv.width,H=cv.height;
     if(!(px>0&&px<W&&py>0&&py<H)){$('mapSt').className='st err';$('mapSt').textContent='The photo GPS position is outside the Qatar map, so the map is left unmarked.';return}
     const s=120*SC;
     box={x:clamp(px-s/2,4*SC,W-s-4*SC),y:clamp(py-s/2,4*SC,H-s-4*SC),w:s,h:s,tx:px,ty:py};
-    commit('Qatar map marked automatically from the photo GPS (approximate).');
+    S.mapFrom=from||'gps';commit(msg||'Qatar map marked automatically from the photo GPS (approximate).');
   };
+  // Rough position of each Qatar zone on this map image (pixels), used when the photos carry no GPS.
+  // Only meant to show the general area, not the zone boundary.
+  const Z={},zs=(list,xy)=>String(list).split(' ').forEach(n=>Z[n]=xy);
+  zs('1 2 3 4 5 6 7 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 36 37 38 39 40 41 42 43 44',[345,400]);
+  zs('30 31 32 33 34 35 67 68',[330,370]);zs('61 63 64 65 66',[360,375]);zs('45 46 47 48 49 50',[370,420]);zs('57 58',[300,425]);
+  zs('51 52 53 54 55 56',[305,395]);zs('81',[275,420]);zs('83',[220,460]);zs('96',[110,590]);zs('97',[190,520]);
+  zs('69 70',[330,285]);zs('71',[285,305]);
+  zs('74',[340,200]);zs('75',[360,140]);zs('76',[260,160]);
+  zs('77',[300,85]);zs('78',[190,120]);zs('79',[245,70]);
+  zs('72 73',[200,250]);zs('80',[220,335]);zs('82',[215,395]);zs('84',[110,420]);zs('85',[160,280]);zs('86',[95,340]);
+  zs('90 91',[355,455]);zs('92 93',[355,535]);zs('94',[310,560]);zs('95',[240,590]);zs('98',[270,650]);
+  const MUN=[[/doha|dawhah/i,[345,400]],[/rayyan/i,[290,400]],[/wakra/i,[355,455]],[/umm\s*s[a]?l[a]?l/i,[285,305]],[/daayen|da'?ayen/i,[330,285]],
+    [/khor|thakhira/i,[320,190]],[/shamal/i,[265,95]],[/shee?haniya|shahaniya/i,[180,320]]];
+  window.markZone=v=>{
+    const m=/zone\s*(\d{1,3})/i.exec(v||'');let xy=m&&Z[+m[1]],what=m&&('Zone '+(+m[1]));
+    if(!xy&&!m)for(const [re,c] of MUN)if(re.test(v||'')){xy=c;what=(v||'').trim();break}
+    if(xy)autoMark(null,`Qatar map marked at ${what} (approximate).`,'zone',xy);
+  };
+  $('loc').addEventListener('change',e=>markZone(e.target.value));
   base.onload=()=>{cv.width=base.width*SC;cv.height=base.height*SC;draw();cv.toBlob(b=>{if(b&&!S.mapImg)S.mapImg={blob:b,w:cv.width,h:cv.height}},'image/jpeg',0.92)};
   base.src=QMAP;
 })();
