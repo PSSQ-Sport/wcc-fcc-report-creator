@@ -1,0 +1,26 @@
+# WCC / FCC Report Creator
+
+Builds a **Site Inspection Report (WCC or FCC)** as a PowerPoint (`.pptx`) in the Public Works Authority ROMD format.
+It runs entirely in the browser: no server, nothing is uploaded anywhere.
+
+## What it does
+- Choose **WCC / FCC**, **permit type** (Emergency, Normal, Occupancy) and **Acceptable / Not Acceptable**.
+- **Service authority, contractor and project** lists are saved in the browser (`localStorage`). Project has an **N/A** option.
+- **Sr. Engineer** is fixed: Shahzad Khan, Kareem Ahmed, Hani Abuhamaid.
+- Add the site photos: they are **arranged by the time taken** (EXIF date, else file date) and can be reordered.
+- **Location slide:** the Qatar map is marked automatically (red dotted box + "Site Location" tag) from GPS data, and your site close-up image goes in the right half.
+- Final slide wording follows the result:
+  - Acceptable: "Site was inspected and found satisfactory." / "We can issue the WCC|FCC Under RO Application No. ..."
+  - Not acceptable: "Site was inspected and found unsatisfactory." / "We cannot issue the WCC|FCC Under RO Application No. ..."
+
+## Run it
+Open `index.html` in a browser, or host it with **GitHub Pages**:
+1. Push these files to a GitHub repository.
+2. Settings → Pages → Deploy from a branch → `main` / root.
+3. Open `https://<your-user>.github.io/<repo>/`.
+
+## Notes
+- Reading the **date, location, RO number and GPS stamped on photos** is done by Claude when the page runs inside claude.ai. On GitHub Pages that step is not available, so type those three fields. The map is then marked only if the photos carry GPS EXIF data.
+- The Qatar map position is an **approximate** conversion of GPS to the map image (about 10 km), meant to show the general zone area only.
+- JPEG/PNG photos only (HEIC is not supported).
+- Uses [JSZip](https://stuk.github.io/jszip/) from cdnjs to write the `.pptx`.
