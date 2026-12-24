@@ -12,7 +12,7 @@ It runs entirely in the browser: no server, nothing is uploaded anywhere.
 - Final slide wording follows the result:
   - Acceptable: "Site was inspected and found satisfactory." / "We can issue the WCC|FCC Under RO Application No. ..."
   - Not acceptable: "Site was inspected and found unsatisfactory." / "We cannot issue the WCC|FCC Under RO Application No. ..."
-- **Approval notes** (Acceptable WCC only): choose the blue note on the General Information slide and the last note on the final slide from three wordings, or "No note". The last note follows the blue note until you change it.
+- **Approval note** (Acceptable WCC only): choose one of three wordings, or "No note". It is written as the blue note on the General Information slide and as the last note on the final slide.
 
 ## Run it
 Open `index.html` in a browser, or host it with **GitHub Pages**:

@@ -83,10 +83,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
    <div id="projBox"></div>
   </div>
   <div id="remBox" class="hid" style="margin-top:14px"><label class="f">Remarks / reason <span class="hint">(shown on the final slide when Not Acceptable)</span></label><textarea id="remarks" rows="3" placeholder="e.g. Reinstatement incomplete, debris not cleared"></textarea></div>
-  <div id="noteBox" class="grid" style="margin-top:14px">
-   <div><label class="f" for="noteBlue">Blue note <span class="hint">(General Information slide)</span></label><select id="noteBlue"></select><div class="st" id="noteBlueT"></div></div>
-   <div><label class="f" for="noteLast">Last note <span class="hint">(end of the final slide)</span></label><select id="noteLast"></select><div class="st" id="noteLastT"></div></div>
-  </div>
+  <div id="noteBox" style="margin-top:14px"><label class="f" for="note">Approval note <span class="hint">(written as the blue note on the General Information slide and as the last note on the final slide)</span></label><select id="note"></select><div class="st" id="noteT"></div></div>
  </section>
 
  <section class="card"><h2>2 · Site photos</h2>
@@ -198,7 +195,7 @@ async function buildPptx(JSZip,tplB64,d){
   for(const n of [1,2]){
     let s=fill(await rd(`ppt/slides/slide${n}.xml`));
     // the template's last paragraph is an empty spacer: the blue note takes its place
-    if(n===2&&d.noteBlue){const i=s.lastIndexOf('<a:p>');s=addNote(s.slice(0,i)+s.slice(s.indexOf('</a:p>',i)+6),blueNote(d.noteBlue))}
+    if(n===2&&d.note){const i=s.lastIndexOf('<a:p>');s=addNote(s.slice(0,i)+s.slice(s.indexOf('</a:p>',i)+6),blueNote(d.note))}
     put(`ppt/slides/slide${n}.xml`,s);
   }
   // slide 6
@@ -209,7 +206,7 @@ async function buildPptx(JSZip,tplB64,d){
   if(!d.acceptable&&d.remarks)s6=rep(s6,'REMARKS',d.remarks);
   else s6=s6.replace(/<a:p><a:pPr algn="just"\/><a:endParaRPr lang="en-US" dirty="0"\/><\/a:p><a:p><a:pPr algn="just"\/><a:r><a:rPr lang="en-US" b="1" dirty="0"\/><a:t>Remarks: <\/a:t>[\s\S]*?<\/a:p>/,'');
   s6=fill(s6);
-  if(d.noteLast)s6=addNote(s6,lastNote(d.noteLast));
+  if(d.note)s6=addNote(s6,lastNote(d.note));
   put('ppt/slides/slide6.xml',s6);
   // location slide: one pre-marked map image, added further below
   const useMaps=d.includeLoc!==false&&!!(d.mapImg||d.mapSite);
@@ -291,12 +288,10 @@ const NOTES=[
   ['2 · In compliance with ACOP','WCC Request has been evaluated and approved based on current site conditions and in compliance with ACOP.'],
   ['3 · Monitor until FCC stage','WCC Request has been evaluated and approved based on the current site conditions that should be monitored through the maintenance period and inspected at FCC stage.']];
 const notesApply=()=>S.type==='WCC'&&S.acceptable;
-const noteText=id=>notesApply()&&$(id).value!==''?NOTES[+$(id).value][1]:'';
-function paintNotes(){$('noteBox').classList.toggle('hid',!notesApply());['noteBlue','noteLast'].forEach(id=>{$(id+'T').textContent=noteText(id)})}
-['noteBlue','noteLast'].forEach(id=>{NOTES.forEach((n,i)=>$(id).add(new Option(n[0],i)));$(id).add(new Option('No note',''))});
-// the last note follows the blue note until the user picks a different one
-$('noteBlue').onchange=()=>{if(!S.touched.noteLast)$('noteLast').value=$('noteBlue').value;paintNotes()};
-$('noteLast').onchange=()=>{S.touched.noteLast=true;paintNotes()};
+const noteText=()=>notesApply()&&$('note').value!==''?NOTES[+$('note').value][1]:'';
+function paintNotes(){$('noteBox').classList.toggle('hid',!notesApply());$('noteT').textContent=noteText()}
+NOTES.forEach((n,i)=>$('note').add(new Option(n[0],i)));$('note').add(new Option('No note',''));
+$('note').onchange=paintNotes;
 paintNotes();
 seg('type',[{t:'WCC',v:'WCC'},{t:'FCC',v:'FCC'}],'type',paintNotes);
 seg('permit',['Emergency','Normal','Occupancy'].map(x=>({t:x,v:x})),'permit');
@@ -566,7 +561,7 @@ const QMAP="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDA
 // ---------- export ----------
 $('go').onclick=async()=>{
   const d={type:S.type,permit:S.permit,acceptable:S.acceptable,authority:authC.get(),contractor:conC.get(),project:projC.get()||'N/A',
-    noteBlue:noteText('noteBlue'),noteLast:noteText('noteLast'),remarks:$('remarks').value.trim(),location:$('loc').value.trim(),date:$('date').value,ro:$('ro').value.trim(),
+    note:noteText(),remarks:$('remarks').value.trim(),location:$('loc').value.trim(),date:$('date').value,ro:$('ro').value.trim(),
     inspector:$('insp').value.trim(),sr:[...$('sr').querySelectorAll('input:checked')].map(i=>i.value),photos:S.photos,mapImg:S.mapImg,mapSite:S.mapSite,siteMark:S.siteMark};
   const miss=[];
   if(!d.authority)miss.push('Service authority');if(!d.contractor)miss.push('Contractor');if(!d.ro)miss.push('RO application number');
