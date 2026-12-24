@@ -22,7 +22,7 @@ Open `index.html` in a browser, or host it with **GitHub Pages**:
 3. Open `https://<your-user>.github.io/<repo>/`.
 
 ## Notes
-- The **date, location, RO number and GPS stamped on photos** are read automatically when you add the photos. Inside claude.ai Claude reads them; on GitHub Pages the page reads them in your browser with [Tesseract.js](https://github.com/naptha/tesseract.js) text recognition (about 10 MB downloaded the first time; photos never leave your device). Location is "Zone NN", or the municipality name when no zone is stamped. Always check the fields.
+- The **date, location, RO number and GPS stamped on photos** are read automatically when you add the photos. Inside claude.ai Claude reads them; on GitHub Pages the page reads them in your browser with [Tesseract.js](https://github.com/naptha/tesseract.js) text recognition (about 10 MB downloaded the first time; photos never leave your device). Location is "Zone NN", or the municipality name when no zone is stamped. When the photos state **several RO numbers or zones**, on one photo or on different photos, all of them are filled in (e.g. "610110 & 795979", "Zone 3 & 5") and each separate area is marked on the Qatar map. Always check the fields.
 - The Qatar map position is an **approximate** conversion of GPS to the map image (about 10 km), meant to show the general zone area only.
 - JPEG/PNG photos only (HEIC is not supported).
 - Uses [JSZip](https://stuk.github.io/jszip/) from cdnjs to write the `.pptx`.
