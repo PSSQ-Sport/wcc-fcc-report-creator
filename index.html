@@ -353,6 +353,8 @@ const TPL="UEsDBBQAAAAIAHtUjl3AnbqXxQEAADQPAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbM2Xy
 const $=id=>document.getElementById(id);
 const SR=['Shahzad Khan','Kareem Ahmed','Hani Abuhamaid'];
 const S={type:'WCC',permit:'Emergency',acceptable:true,photos:[],sites:[],mapImg:null,touched:{}};
+// The names users save live in their own browser under wcc_authority, wcc_contractor, wcc_project (lists) and wcc_inspector.
+// They stay there when index.html is updated, so never rename these keys or change their format without converting the old data.
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
 function seg(id,opts,key,cb){
@@ -394,11 +396,22 @@ function combo(host,key,label,fixed,newLabel){
   }
   function upd(){row.classList.toggle('hid',sel.value!=='__new__');const isSaved=saved().includes(sel.value);rm.classList.toggle('hid',!isSaved);rm.querySelector('span').textContent=sel.value}
   sel.onchange=()=>{if(sel.value==='__new__'){upd();inp.focus()}else{val=sel.value;upd()}};
-  sv.onclick=()=>{const v=inp.value.trim();if(!v)return;const l=saved();if(!l.includes(v)&&!(fixed||[]).includes(v)){l.push(v);ls.set('wcc_'+key,l)}inp.value='';fill(v)};
+  // Saves a newly typed name to the list; a name that is already there is picked instead of added twice
+  function keep(){
+    if(sel.value!=='__new__')return;
+    const v=inp.value.trim();if(!v)return;
+    const l=saved(),old=[...(fixed||[]),...l].find(x=>x.toLowerCase()===v.toLowerCase());
+    if(!old){l.push(v);ls.set('wcc_'+key,l);
+      // Ask the browser not to clear the saved names when it runs low on space
+      try{navigator.storage.persist().catch(()=>{})}catch(e){}}
+    inp.value='';fill(old||v);
+    if(sel.value!==(old||v)){sel.add(new Option(v,v),0);sel.value=v;upd()} // storage is blocked: still use the name for this report
+  }
+  sv.onclick=keep;
   inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sv.onclick()}};
   rm.onclick=()=>{ls.set('wcc_'+key,saved().filter(x=>x!==sel.value));fill(fixed?fixed[0]:undefined)};
   fill();
-  return{get:()=>sel.value==='__new__'?inp.value.trim():sel.value};
+  return{keep,get:()=>sel.value==='__new__'?inp.value.trim():sel.value};
 }
 const authC=combo('authBox','authority','Service authority',null,'Type the new authority');
 const conC=combo('conBox','contractor','Contractor name <span style="color:var(--bad)">* required</span>',null,'Type the contractor name');
@@ -907,6 +920,7 @@ const QMAP="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDA
 
 // ---------- export ----------
 $('go').onclick=async()=>{
+  [authC,conC,projC].forEach(c=>c.keep()); // names typed without pressing Save are remembered too
   const d={type:S.type,permit:S.permit,acceptable:S.acceptable,authority:authC.get(),contractor:conC.get(),project:projC.get()||'N/A',
     note:noteText(),remarks:$('remarks').value.trim(),location:$('loc').value.trim(),date:$('date').value,ro:$('ro').value.trim(),
     inspector:$('insp').value.trim(),sr:[...$('sr').querySelectorAll('input:checked')].map(i=>i.value),photos:S.photos,mapImg:S.mapImg,sites:S.sites};
