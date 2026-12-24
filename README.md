@@ -9,6 +9,7 @@ It runs entirely in the browser: no server, nothing is uploaded anywhere.
 - **Sr. Engineer** is fixed: Shahzad Khan, Kareem Ahmed, Hani Abuhamaid.
 - Add the site photos: they are **arranged by the time taken** (EXIF date, else file date) and can be reordered.
 - **Location slide:** the Qatar map is marked automatically (red dotted box + "Site Location" tag) from GPS data (or, without GPS, from the zone number or municipality name in Location), and your site close-up image (required) goes in the right half. Paste it or choose a file, then tap the highlighted area in the preview to place the "Location" label there.
+- **Remark below each photo:** choose a common comment or type your own; it is printed in a bar at the bottom of that photo's slide. Inside claude.ai a remark is suggested when a photo clearly fits a comment in the `COMMENTS` list in `index.html`; on GitHub Pages you choose it yourself. To add a common comment, add a line to that list.
 - Final slide wording follows the result:
   - Acceptable: "Site was inspected and found satisfactory." / "We can issue the WCC|FCC Under RO Application No. ..."
   - Not acceptable: "Site was inspected and found unsatisfactory." / "We cannot issue the WCC|FCC Under RO Application No. ..."
