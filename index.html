@@ -74,6 +74,14 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 .mp img{display:block;max-height:140px;max-width:100%;margin:8px auto 0;border-radius:6px}
 .st{font-size:13px;color:var(--mut);margin-top:8px}
 .st.err{color:var(--bad)}
+.doubt{border:1px solid var(--acc);border-radius:10px;padding:12px;margin-bottom:12px}
+.doubt p{margin:0 0 10px;font-size:14px}
+.doubt .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.doubt .one{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.doubt .crop{aspect-ratio:2/1;background:#000 100% 0/200% auto no-repeat}
+.doubt .one b{display:block;padding:8px 8px 0;font-size:14px}
+.doubt .one span{display:block;padding:0 8px;font-size:12px;color:var(--mut)}
+.doubt .one .bar{padding:8px}
 .miss{background:var(--accsoft);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px}
 .hid{display:none!important}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -115,8 +123,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
  </section>
 
  <section class="card"><h2>3 · Read from the photos</h2>
-  <p class="st" style="margin-top:0">Date, location, RO number and GPS are stamped on the photos. They are read for you automatically when you add the photos, and the GPS marks the Qatar map on the Location slide. When the photos show more than one RO number or zone, all of them are filled in. Check and correct the three fields if needed.</p>
+  <p class="st" style="margin-top:0">Date, location, RO number and GPS are stamped on the photos. They are read for you automatically when you add the photos, and the GPS marks the Qatar map on the Location slide. When the photos show more than one RO number or zone, all of them are filled in. A number that was not read clearly is not filled in: you are asked to check it against the photo. Check and correct the three fields if needed.</p>
   <div class="bar" style="margin-bottom:12px"><button class="btn" id="readBtn" type="button" disabled>Read details from photos</button><span class="st" id="readSt"></span><span class="st" id="mapSt" style="display:block;width:100%;margin:0"></span></div>
+  <div id="doubt" class="doubt hid" role="group" aria-label="Numbers to check"></div>
   <div class="grid">
    <div><label class="f">Inspection date</label><input type="date" id="date"></div>
    <div><label class="f">Location <span class="hint">(e.g. Zone 71, or Zone 3 &amp; 5)</span></label><input type="text" id="loc"></div>
@@ -718,16 +727,19 @@ function renderPhotos(){
   });
 }
 $('sortBtn').onclick=()=>{sortPhotos();renderPhotos()};
-$('clearBtn').onclick=()=>{S.photos.forEach(p=>URL.revokeObjectURL(p.url));S.photos=[];$('remSt').textContent='';$('chkBtn').classList.add('hid');renderPhotos();$('readBtn').disabled=true};
+$('clearBtn').onclick=()=>{S.photos.forEach(p=>URL.revokeObjectURL(p.url));S.photos=[];S.confirmed.zones.clear();S.confirmed.ros.clear();S.dismissed.clear();paintAsk([]);$('readSt').textContent='';$('remSt').textContent='';$('chkBtn').classList.add('hid');renderPhotos();$('readBtn').disabled=true};
 
 // ---------- read details from photos ----------
+S.confirmed={zones:new Set(),ros:new Set()};S.dismissed=new Set();
 function setField(id,v){if(v&&!S.touched[id])$(id).value=v}
 // ---------- reading stamped text without Claude (in-browser OCR) ----------
 const TESS='https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
 let tessW=null;
-// where camera apps put the stamp (top right, bottom, then the whole photo) and how bright its text is: the high
-// threshold separates white text from a pale sky, the lower one catches faded text, 0 reads the photo as it is
-const OCR_PASSES=[[[.4,0,.6,.45],220],[[0,.55,1,.45],220],[[.4,0,.6,.45],185],[[0,.55,1,.45],185],[[0,0,1,1],185],[[.4,0,.6,.45],0],[[0,.55,1,.45],0]];
+// Ways to look at a stamp. One look misreads a digit now and then, but different looks rarely make the same mistake,
+// so a number counts as read when two looks agree. mode: a brightness limit (white text on a pale sky needs a high one,
+// faded text a low one) or 'thin' (keeps only thin bright strokes, for text over buildings). psm 6 = one block of text.
+const TOP=[.4,0,.6,.45],LOW=[0,.55,1,.45];
+const LOOKS=[[220,6],['thin',6],[220,3],[235,6],['thin',3],[185,6]];
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('load'));document.head.appendChild(s)})}
 async function tessWorker(st){
   if(tessW)return tessW;
@@ -735,15 +747,44 @@ async function tessWorker(st){
   tessW=Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='loading language traineddata'||m.status==='loading tesseract core')st.textContent='Getting the text reader ready (first time only)… '+Math.round((m.progress||0)*100)+'%'}});
   try{return await tessW}catch(e){tessW=null;throw e}
 }
-// crop part of a photo, enlarge it and (optionally) keep only text brighter than a threshold, for OCR
-async function ocrCanvas(url,[fx,fy,fw,fh],bright){
+// crop part of a photo, enlarge it and keep only what looks like stamped text (see LOOKS)
+async function ocrCanvas(url,[fx,fy,fw,fh],mode){
   const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
   const W=im.naturalWidth,H=im.naturalHeight,sx=Math.round(W*fx),sy=Math.round(H*fy),sw=Math.round(W*fw),sh=Math.round(H*fh),sc=Math.min(3,2000/sw);
   const c=document.createElement('canvas');c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);
-  const x=c.getContext('2d');x.drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);
-  const d=x.getImageData(0,0,c.width,c.height),a=d.data;
-  for(let i=0;i<a.length;i+=4){const l=.299*a[i]+.587*a[i+1]+.114*a[i+2];const v=bright?(l>bright&&Math.max(a[i],a[i+1],a[i+2])-Math.min(a[i],a[i+1],a[i+2])<60?0:255):l;a[i]=a[i+1]=a[i+2]=v}
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);
+  const d=x.getImageData(0,0,c.width,c.height),a=d.data,put=(i,v)=>{a[i]=a[i+1]=a[i+2]=v};
+  if(mode==='thin'){
+    const n=c.width*c.height,g=new Uint8Array(n);for(let k=0;k<n;k++)g[k]=Math.min(a[4*k],a[4*k+1],a[4*k+2]);
+    const o=opened(g,c.width,c.height,Math.max(1,Math.round(.006*Math.max(H,W*.75)*sc)));
+    for(let k=0;k<n;k++)put(4*k,g[k]<180?255:255-Math.min(255,Math.max(0,(g[k]-o[k]-20)*255/90)));
+  }else for(let i=0;i<a.length;i+=4){
+    const l=.299*a[i]+.587*a[i+1]+.114*a[i+2];
+    put(i,l>mode&&Math.max(a[i],a[i+1],a[i+2])-Math.min(a[i],a[i+1],a[i+2])<60?0:255);
+  }
   x.putImageData(d,0,0);return c;
+}
+// grey image without its bright details narrower than 2r+1 pixels (a minimum filter, then a maximum filter)
+function opened(g,w,h,r){
+  const line=(src,dst,from,step,len,max)=>{
+    const q=new Int32Array(len);let a=0,b=0;
+    for(let k=0;k<len+r;k++){
+      if(k<len){const v=src[from+k*step];while(b>a&&(max?src[from+q[b-1]*step]<=v:src[from+q[b-1]*step]>=v))b--;q[b++]=k}
+      const at=k-r;if(at>=0){while(q[a]<at-r)a++;dst[from+at*step]=src[from+q[a]*step]}
+    }
+  };
+  for(const max of[false,true]){
+    const rows=new Uint8Array(w*h),out=new Uint8Array(w*h);
+    for(let y=0;y<h;y++)line(g,rows,y*w,1,w,max);
+    for(let x=0;x<w;x++)line(rows,out,x,w,h,max);
+    g=out;
+  }
+  return g;
+}
+// [1,2,3,5] -> "photos 1–3 & 5"
+function photoText(a){
+  const runs=[];a.forEach(n=>{const r=runs[runs.length-1];if(r&&r[1]===n-1)r[1]=n;else runs.push([n,n])});
+  return `photo${a.length>1?'s':''} ${listText(runs.flatMap(([x,y])=>y===x?[x]:y===x+1?[x,y]:[`${x}–${y}`]))}`;
 }
 // [3,5,7] -> "3, 5 & 7"
 const listText=a=>a.length<2?String(a[0]||''):a.slice(0,-1).join(', ')+' & '+a[a.length-1];
@@ -759,15 +800,16 @@ function zonesIn(s){
   return out;
 }
 // every RO number in a text: "RO 610110 & 795979", "RO 610110 / RO 795979", also when the second one wraps to the next line
+// Text recognition can turn "RO" into "RD" or "HO", "&" into "8" or ".%-", and put a space inside a number.
 function rosIn(s){
-  const out=[],add=n=>{if(!out.includes(n))out.push(n)};let m;
-  const re=/\bR\s?\.?\s?[O0]\s?\.?\s*(?:s\b)?\s*(?:Applications?|App\.?)?\s*(?:Nos?\.?|Numbers?|#)?\s*[:#.\-]?\s*(\d{4,10})\b/gi;
+  const out=[],add=n=>{const two=/^(\d{6})8(\d{6})$/.exec(n);(two?two.slice(1):[n]).forEach(v=>{if(!out.includes(v))out.push(v)})};let m;
+  s=s.replace(/\b(R[O0DQ][\s.,:]{0,3})(\d{1,5}) (\d{1,5})\b(?!\s*[.:°]\d)/gi,(all,p,a,b)=>a.length+b.length===6?p+a+b:all);
+  const re=/\b(?:R\s?\.?\s?[O0DQ]\s?\.?\s*(?:s\b)?\s*(?:Applications?|App\.?)?\s*(?:Nos?\.?|Numbers?|#)?[\s:#.,\-]*(\d{4,13})|[AHK][O0D][\s.,]{1,3}(\d{6}))\b/gi;
   while(m=re.exec(s)){
-    add(m[1]);let rest=s.slice(re.lastIndex),c;
-    while(c=/^\s*(&|\+|and\b|[,;\/I\-]|[86](?=\s))?\s*(\d{4,10})\b(?![.:°\/]\d)/i.exec(rest)){
-      const gap=Math.abs(c[2].length-m[1].length);
-      if(gap>(/^(&|\+|and)$/i.test(c[1]||'')?1:0)||(!c[1]&&c[2].length<5))break;
-      add(c[2]);rest=rest.slice(c[0].length);
+    const first=m[1]||m[2];add(first);let rest=s.slice(re.lastIndex),c;
+    while(c=/^(?:\s*(?:&|and\b)\s*|[\s&.,;%+\/|I~:\-]{1,5}(?:[3568]\s+)?)(\d{4,10})\b(?![.:°\/]\d)/i.exec(rest)){
+      if(c[1].length!==first.length&&c[1].length!==6||c[1].length<5)break;
+      add(c[1]);rest=rest.slice(c[0].length);
     }
   }
   return out;
@@ -789,29 +831,67 @@ function parseStamp(s){
   if(dt)o.date=dt;
   return o;
 }
+// how many single-character changes turn one number into the other
+function editDist(a,b){
+  a=String(a);b=String(b);let row=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(a[i-1]===b[j-1]?0:1));row=next}
+  return row[b.length];
+}
+const RO_LEN=6; // every RO application number has 6 digits
+const alike={ros:(a,b)=>editDist(a,b)<=2,zones:(a,b)=>editDist(a,b)<=1};
 // Each photo keeps what was read from it in p.stamp; the fields are filled from all photos together.
-const STAMP={loc:o=>o.zones.length||o.areas.length,ro:o=>o.ros.length,date:o=>o.date,gps:o=>o.lat!=null};
+// stamp.votes counts the looks that read a value: 2 or more means that it was read reliably on this photo.
+// stamp.looks has the RO numbers and zones of each look, to know which ones were stamped next to each other.
 async function ocrRead(st,photos){
-  const w=await tessWorker(st),passes=[...OCR_PASSES];
+  const w=await tessWorker(st);
+  const known={zones:new Set(),ros:new Set()};
+  S.photos.forEach(p=>p.stamp&&['zones','ros'].forEach(k=>p.stamp[k].forEach(v=>p.stamp.votes[k][v]>1&&known[k].add(v))));
   for(const p of photos){
     if(!S.photos.includes(p))continue;
     st.textContent=`Reading the stamped text on photo ${S.photos.indexOf(p)+1} of ${S.photos.length}…`;
-    // once a stamp has been read, look on the other photos only for the kinds of detail this camera app stamps
-    const seen=S.photos.filter(q=>q.stamp),kinds=Object.keys(STAMP).filter(k=>seen.some(q=>STAMP[k](q.stamp)));
-    const want=(kinds.length?kinds:Object.keys(STAMP)).filter(k=>k!=='gps'||!p.gps),got={zones:[],areas:[],ros:[],ocr:true};
+    const got={areas:[],votes:{zones:{},ros:{}},looks:{zones:[],ros:[]}},v=got.votes,gps=[],dates=[];let hintZ=false,hintR=false,seen=false,n=0;
+    const sure=k=>Object.keys(v[k]).some(x=>v[k][x]>1);
+    // Finished when each kind was read reliably, or is not on this photo (some stamps have no zone, some no RO number)
+    const done=()=>n>1&&seen&&(sure('ros')||(!hintR&&n>2))&&(sure('zones')||(!hintZ&&n>1))&&(sure('ros')||sure('zones'));
+    const look=async(rect,[mode,psm])=>{
+      await w.setParameters({tessedit_pageseg_mode:String(psm)});
+      const text=(await w.recognize(await ocrCanvas(p.url,rect,mode))).data.text||'',o=parseStamp(text);n++;
+      for(const k of['zones','ros']){got.looks[k].push(o[k]);o[k].forEach(x=>{v[k][x]=(v[k][x]||0)+(known[k].has(x)?2:1)})}
+      if(!got.areas.length)got.areas=o.areas;
+      if(o.date)dates.push(o.date);if(o.lat!=null)gps.push(o);
+      hintZ=hintZ||/\bz[o0]n|[zl2][o0]ne\b/i.test(text);hintR=hintR||/\bR[O0DQ]\b/.test(text);
+      if(o.zones.length||o.ros.length||o.date||o.lat!=null)seen=true;
+    };
     try{
-      for(const pass of [...passes]){
-        const {data}=await w.recognize(await ocrCanvas(p.url,...pass)),o=parseStamp(data.text||'');
-        if(!STAMP.loc(got)){got.zones=o.zones;got.areas=o.areas}
-        if(!STAMP.ro(got))got.ros=o.ros;
-        if(!got.date)got.date=o.date;
-        if(got.lat==null&&o.lat!=null){got.lat=o.lat;got.lon=o.lon}
-        if(STAMP.loc(o)||STAMP.ro(o)){passes.splice(passes.indexOf(pass),1);passes.unshift(pass)}
-        if(want.every(k=>STAMP[k](got)))break;
+      const [first,then]=S.stampLow?[LOW,TOP]:[TOP,LOW];
+      for(const l of LOOKS.slice(0,2)){await look(first,l);if(done())break}
+      if(!seen){
+        for(const l of LOOKS.slice(0,2))await look(then,l);
+        if(seen)S.stampLow=then===LOW;else{await look([0,0,1,1],[220,3]);await look([0,0,1,1],['thin',3])}
       }
+      const at=S.stampLow?LOW:TOP;
+      for(const l of LOOKS.slice(2)){if(done())break;await look(at,l)}
     }catch(e){if(S.photos.includes(p))throw e;continue}
+    for(const k of['zones','ros']){
+      const all=[...new Set(got.looks[k].flat())],apart=(x,y)=>!got.looks[k].some(l=>l.includes(x)&&l.includes(y));
+      // a value that resembles one read more often on the same photo, and never next to it, is a slip of that look
+      got[k]=all.filter(x=>!all.some(y=>v[k][y]>1&&v[k][y]>v[k][x]&&((alike[k](x,y)&&apart(x,y))||(k==='ros'&&x.length!==RO_LEN))));
+      got[k].forEach(x=>v[k][x]>1&&(k==='zones'||x.length===RO_LEN)&&known[k].add(x));
+    }
+    got.date=dates.find((x,i)=>dates.indexOf(x)!==i)||dates[0];
+    // a position counts when two looks agree on it, or when it is near the position of another photo (see photoGps)
+    const same=gps.find((g,i)=>gps.some((h,j)=>j>i&&nearGps(g,h)))||gps[0];
+    if(same){got.lat=same.lat;got.lon=same.lon;got.gpsSure=gps.filter(g=>nearGps(g,same)).length>1}
     p.stamp=got;applyStamps();
   }
+}
+const nearGps=(a,b)=>Math.abs(a.lat-b.lat)<.02&&Math.abs(a.lon-b.lon)<.02;
+// GPS of the photos: from the photo file, else from the stamp. A stamped position read only once is used
+// only if another photo is nearby, or if it is all there is: one wrong digit can move it by many kilometres.
+function photoGps(){
+  const all=S.photos.map(p=>p.gps?{...p.gps,sure:true}:p.stamp&&p.stamp.lat!=null?{lat:p.stamp.lat,lon:p.stamp.lon,sure:p.stamp.gpsSure}:null).filter(Boolean);
+  const good=all.filter((g,i)=>g.sure||all.some((h,j)=>j!==i&&nearGps(g,h)));
+  return good.length?good:all.slice(0,1);
 }
 async function claudeRead(sample,st,photos){
   for(let i=0;i<photos.length;i+=4){
@@ -823,8 +903,9 @@ async function claudeRead(sample,st,photos){
     if(!Array.isArray(list)||list.length!==part.length)throw new Error('unexpected answer');
     part.forEach((p,k)=>{
       const j=list[k]||{},area=String(j.area||'').trim();
-      p.stamp={zones:zonesIn([].concat(j.zones||[]).map(z=>'Zone '+String(z).replace(/zone\s*/i,'')).join('\n')),areas:area?[area]:[],
-        ros:[...new Set([].concat(j.ros||[]).flatMap(r=>String(r).match(/\d{4,10}/g)||[]))],date:/^\d{4}-\d{2}-\d{2}$/.test(j.date)?j.date:null,
+      const z=zonesIn([].concat(j.zones||[]).map(z=>'Zone '+String(z).replace(/zone\s*/i,'')).join('\n')),
+        ros=[...new Set([].concat(j.ros||[]).flatMap(r=>String(r).match(/\d{4,10}/g)||[]))],twice=a=>Object.fromEntries(a.map(x=>[x,2]));
+      p.stamp={zones:z,ros,areas:area?[area]:[],votes:{zones:twice(z),ros:twice(ros)},looks:{zones:[z],ros:[ros]},gpsSure:true,date:/^\d{4}-\d{2}-\d{2}$/.test(j.date)?j.date:null,
         ...(typeof j.lat==='number'&&typeof j.lon==='number'?{lat:j.lat,lon:j.lon}:{})};
     });
     applyStamps();
@@ -833,46 +914,92 @@ async function claudeRead(sample,st,photos){
 // [{v,photos:[1,2]}] for every different value stamped on the photos, in photo order
 function stamped(key){
   const out=[];
-  S.photos.forEach((p,i)=>(p.stamp?p.stamp[key]:[]).forEach(v=>{let e=out.find(x=>x.v===v);if(!e)out.push(e={v,photos:[]});e.photos.push(i+1)}));
+  S.photos.forEach((p,i)=>(p.stamp?[].concat(p.stamp[key]||[]):[]).forEach(v=>{let e=out.find(x=>x.v===v);if(!e)out.push(e={v,photos:[]});e.photos.push(i+1)}));
   return out;
 }
-// Text recognition sometimes gets one digit wrong. A number that is one digit away from one seen on at least twice as
-// many photos, and never stamped together with it, is taken as a misread and left out (and reported).
-function splitMisreads(ros){
-  const near=(a,b)=>a.length===b.length&&[...a].filter((c,i)=>c!==b[i]).length===1,bad=[];
-  const ok=ros.filter(r=>{
-    if(!r.photos.every(n=>S.photos[n-1].stamp.ocr))return true;
-    const like=ros.find(q=>near(q.v,r.v)&&q.photos.length>=2*r.photos.length&&!q.photos.some(n=>r.photos.includes(n)));
-    if(like)bad.push({...r,like:like.v});return !like;
-  });
-  return{ok,bad};
+// Decides which of the values read are filled in (ok), which the user has to check first (ask), and which are plain
+// misreads (slips, only reported). The same rules apply to text recognition and to Claude.
+function judge(kind){
+  const all=stamped(kind),picked=S.confirmed[kind],ok=[],ask=[],slips=[];
+  const votes=e=>Math.max(...e.photos.map(n=>S.photos[n-1].stamp.votes[kind][e.v]||0));
+  const together=(a,b)=>a.photos.some(n=>S.photos[n-1].stamp.looks[kind].some(l=>l.includes(a.v)&&l.includes(b.v)));
+  all.forEach((e,i)=>e.at=i);
+  all.sort((a,b)=>b.photos.length-a.photos.length||votes(b)-votes(a)||a.at-b.at);
+  for(const e of all){
+    const n=e.photos.length,once=n===1&&votes(e)<2;
+    // looks like a number that is on far more photos, and is never stamped next to it
+    const like=ok.find(q=>alike[kind](q.v,e.v)&&!together(q,e)&&(q.photos.length>=8*n||(n===1&&q.photos.length>=3)))
+      // two-digit zones are easily mixed up: a zone on a single photo is checked when the others agree on another one
+      ||(kind==='zones'&&n===1&&ok.find(q=>q.photos.length>=5&&!together(q,e)));
+    const odd=kind==='ros'?e.v.length!==RO_LEN:!zoneFits(e);
+    if(picked.has(e.v))ok.push(e);
+    else if(kind==='ros'&&ok.length&&(odd&&(once||like)||once&&like&&editDist(like.v,e.v)<2))slips.push({...e,why:like?`a misread of ${like.v}`:`not ${RO_LEN} digits`});
+    else if(like)ask.push({...e,why:`may be a misread of ${like.v}`});
+    else if(odd)ask.push({...e,why:kind==='ros'?`does not have ${RO_LEN} digits`:'does not fit the zones or the GPS'});
+    else if(once)ask.push({...e,why:'was not read clearly'});
+    else ok.push(e);
+  }
+  const order=a=>a.sort(kind==='zones'?(x,y)=>x.v-y.v:(x,y)=>x.at-y.at);
+  return{ok:order(ok),ask:order(ask),slips};
+}
+// a zone number that exists and, when it is on one photo only, lies roughly where that photo was taken
+function zoneFits(e){
+  if(!window.zoneGap)return true;
+  const s=e.photos.length===1&&S.photos[e.photos[0]-1],g=s&&(s.gps||(s.stamp.lat!=null&&s.stamp.gpsSure?s.stamp:null)),gap=zoneGap(e.v,g);
+  return gap!==null&&gap<110;
 }
 function readings(){
-  const zones=stamped('zones').sort((a,b)=>a.v-b.v),areas=stamped('areas'),{ok,bad}=splitMisreads(stamped('ros'));
-  return{zones,areas,ros:ok,bad};
+  const z=judge('zones'),r=judge('ros');
+  return{zones:z.ok,areas:stamped('areas'),ros:r.ok,slips:r.slips,ask:[...r.ask.map(e=>({...e,kind:'ros'})),...z.ask.map(e=>({...e,kind:'zones'}))]};
 }
 function applyStamps(){
-  const {zones,areas,ros}=readings(),dated=S.photos.find(p=>p.stamp&&p.stamp.date);
-  if(dated)setField('date',dated.stamp.date);
+  const {zones,areas,ros,ask}=readings(),dated=stamped('date'),date=dated.find(d=>d.photos.length>1)||dated[0];
+  if(date)setField('date',date.v);
   setField('loc',zones.length?'Zone '+listText(zones.map(z=>z.v)):listText(areas.map(a=>a.v)));
   setField('ro',listText(ros.map(r=>r.v)));
+  paintAsk(S.reading?[]:ask);
   if(window.markMap)markMap();
 }
+// numbers that were not read reliably: shown next to the stamp of their photo, and filled in only when the user says so
+function paintAsk(ask){
+  const h=$('doubt');h.innerHTML='';
+  ask=ask.filter(e=>!S.dismissed.has(e.kind+e.v));h.classList.toggle('hid',!ask.length);if(!ask.length)return;
+  const p=document.createElement('p');p.textContent='Please check: these numbers were not read clearly, so they are not filled in. Add only the ones you see on the photo.';
+  const l=document.createElement('div');l.className='list';h.append(p,l);
+  for(const e of ask){
+    const d=document.createElement('div'),name=(e.kind==='ros'?'RO ':'Zone ')+e.v;d.className='one';
+    d.innerHTML='<div class="crop"></div><b></b><span></span><div class="bar"><button class="btn" type="button">Add</button><button class="btn sec" type="button">Not on the photo</button></div>';
+    const [crop,b,s]=d.children,[add,no]=d.querySelectorAll('button');
+    crop.style.backgroundImage=`url('${S.photos[e.photos[0]-1].url}')`;if(S.stampLow)crop.style.backgroundPosition='100% 100%';
+    b.textContent=name;s.textContent=`${photoText(e.photos)}, ${e.why}`;
+    add.setAttribute('aria-label','Add '+name);no.setAttribute('aria-label',name+' is not on the photo');
+    add.onclick=()=>{S.confirmed[e.kind].add(e.v);addToField(e);applyStamps()};
+    no.onclick=()=>{S.dismissed.add(e.kind+e.v);applyStamps()};
+    l.appendChild(d);
+  }
+}
+// a field that the user has edited is not refilled, so a confirmed number is added to what they typed
+function addToField(e){
+  const id=e.kind==='ros'?'ro':'loc',f=$(id),old=f.value.trim();if(!S.touched[id])return;
+  if(id==='ro'){const a=old.match(/\d+/g)||[];if(!a.includes(e.v))f.value=old?listText([...a,e.v]):e.v}
+  else{const a=zonesIn(old);if(!a.includes(e.v))f.value=a.length||!old?'Zone '+listText([...a,e.v].sort((x,y)=>x-y)):old+', Zone '+e.v}
+}
 function readSummary(){
-  const {zones,areas,ros,bad}=readings(),on=e=>`${e.v} (photo${e.photos.length>1?'s':''} ${listText(e.photos)})`,out=[];
+  const {zones,areas,ros,slips,ask}=readings(),on=e=>`${e.v} (${photoText(e.photos)})`,out=[];
   const miss=[!zones.length&&!areas.length&&'location',!ros.length&&'RO number'].filter(Boolean);
   if(ros.length>1)out.push(`Found ${ros.length} RO numbers: ${ros.map(on).join(', ')}.`);
   if(zones.length>1)out.push(`Found ${zones.length} zones: ${zones.map(on).join(', ')}.`);
-  if(bad.length)out.push(`Left out ${bad.map(b=>`RO ${on(b)}, which looks like a misread of ${b.like}`).join('; ')}.`);
+  if(slips.length)out.push(`Left out ${slips.map(b=>`${on(b)}, ${b.why}`).join('; ')}.`);
   const none=S.photos.map((p,i)=>p.stamp&&!p.stamp.zones.length&&!p.stamp.areas.length&&!p.stamp.ros.length?i+1:0).filter(Boolean);
-  if(miss.length<2&&none.length)out.push(`No zone or RO number could be read on photo ${listText(none)}.`);
-  out.push(miss.length?`Could not read the ${miss.join(' or ')} from the photos. Please type ${miss.length>1?'them':'it'} below.`:'Done. Please check the date, location and RO number below.');
+  if(miss.length<2&&none.length)out.push(`No zone or RO number could be read on ${photoText(none)}.`);
+  if(ask.length)out.push(`${ask.length} number${ask.length>1?'s':''} to check below.`);
+  out.push(miss.length?`Could not read the ${miss.join(' or ')} clearly. Please type ${miss.length>1?'them':'it'} below${ask.length?', or add a number you are shown':''}.`:'Done. Please check the date, location and RO number below.');
   return out.join(' ');
 }
 async function readFromPhotos(auto){
   const st=$('readSt');
   if(!S.photos.length||S.reading||(auto&&S.readDeclined))return;
-  if(!auto)S.photos.forEach(p=>{p.stamp=null});
+  if(!auto){S.photos.forEach(p=>{p.stamp=null});S.dismissed.clear()}
   S.reading=true;$('readBtn').disabled=true;st.className='st';
   // fallback date from earliest photo
   const e=new Date(S.photos[0].time),pad=n=>String(n).padStart(2,'0');
@@ -883,14 +1010,14 @@ async function readFromPhotos(auto){
   try{
     // photos added while reading are picked up by the next round
     for(let todo;(todo=S.photos.filter(p=>!p.stamp)).length;)await(sample?claudeRead(sample,st,todo):ocrRead(st,todo));
-    applyStamps();S.readDeclined=false;
+    S.readDeclined=false;
     st.textContent=S.photos.length?readSummary():'';
   }catch(err){
     st.className='st err';
     if(err&&err.code==='not_granted')S.readDeclined=true;
     st.textContent=!sample?'The text reader could not run here. Please type the location and RO number.':S.readDeclined?'Permission was declined. You can type the details instead.':S.photos.some(p=>p.stamp)?'Some photos could not be read, so an RO number or zone may be missing. Please check the details below.':'Could not read the photos. Please type the details.';
   }
-  S.reading=false;$('readBtn').disabled=!S.photos.length;
+  S.reading=false;$('readBtn').disabled=!S.photos.length;applyStamps();
 }
 $('readBtn').onclick=()=>readFromPhotos(false);
 
@@ -1018,7 +1145,7 @@ const QMAP="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDA
   window.markMap=()=>{
     if(S.mapManual||!base.width)return;
     const pts=[],add=(p,d)=>{if(pts.every(q=>far(p,q)>=d))pts.push(p)};
-    const gps=S.photos.map(p=>p.gps||(p.stamp&&p.stamp.lat!=null?p.stamp:null)).filter(Boolean).map(g=>[mx(g.lon),my(g.lat)]);
+    const gps=photoGps().map(g=>[mx(g.lon),my(g.lat)]);
     gps.filter(([x,y])=>x>0&&x<base.width&&y>0&&y<base.height).forEach(p=>add(p,60));
     const nGps=pts.length,{xy,names}=areasIn($('loc').value);
     if(!nGps||xy.length>1)xy.forEach(p=>add(p,nGps?120:60));
@@ -1038,6 +1165,8 @@ const QMAP="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDA
   zs('90 91',[355,455]);zs('92 93',[355,535]);zs('94',[310,560]);zs('95',[240,590]);zs('98',[270,650]);
   const MUN=[[/doha|dawhah/i,[345,400]],[/rayyan/i,[290,400]],[/wakra/i,[355,455]],[/umm\s*s[a]?l[a]?l/i,[285,305]],[/daayen|da'?ayen/i,[330,285]],
     [/khor|thakhira/i,[320,190]],[/shamal/i,[265,95]],[/shee?haniya|shahaniya/i,[180,320]]];
+  // distance on this map between a zone and a GPS position: null when there is no such zone, 0 without GPS
+  window.zoneGap=(n,g)=>!Z[n]?null:g?far(Z[n],[mx(g.lon),my(g.lat)]):0;
   // map positions of all zones (or else municipalities) named in a text
   function areasIn(v){
     const z=zonesIn(v||'').filter(n=>Z[n]);
