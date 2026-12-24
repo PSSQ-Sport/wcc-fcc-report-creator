@@ -5,7 +5,7 @@ It runs entirely in the browser: no server, nothing is uploaded anywhere.
 
 ## What it does
 - Choose **WCC / FCC**, **permit type** (Emergency, Normal, Occupancy) and **Acceptable / Not Acceptable**.
-- **Service authority, contractor and project** lists are saved in the browser (`localStorage`). Project has an **N/A** option.
+- **Service authority, contractor and project** lists are saved in the browser (`localStorage`) and stay there when the tool is updated. A new name is saved when you press Save or download a report. Each browser keeps its own lists; clearing its site data removes them. Project has an **N/A** option.
 - **Sr. Engineer** is fixed: Shahzad Khan, Kareem Ahmed, Hani Abuhamaid.
 - Add the site photos: they are **arranged by the time taken** (EXIF date, else file date) and can be reordered.
 - **Location slide:** the Qatar map is marked automatically (red dotted box + "Site Location" tag) from GPS data (or, without GPS, from the zone number or municipality name in Location), and your site close-up images (at least one is required) go in the right half. For **several locations**, add one image for each (up to 8): they are stacked with a thin line between them. Paste them or choose files, then tap the highlighted polygon in each preview to place its "Location" label. An image that shows several polygons can have several labels.
