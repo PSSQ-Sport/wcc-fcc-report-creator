@@ -11,8 +11,8 @@ It runs entirely in the browser: no server, nothing is uploaded anywhere.
 - **Location slide:** the Qatar map is marked automatically (red dotted box + "Site Location" tag) from GPS data (or, without GPS, from the zone number or municipality name in Location), and your site close-up images (at least one is required) go in the right half. For **several locations**, add one image for each (up to 8): they are stacked with a thin line between them. Paste them or choose files, then tap the highlighted polygon in each preview to place its "Location" label. An image that shows several polygons can have several labels.
 - **Remark below each photo:** add one or more common comments or type your own; it is printed in a bar at the bottom of that photo's slide. Inside claude.ai a remark is suggested when a photo clearly fits a comment in the `COMMENTS` list in `index.html`; on GitHub Pages you choose it yourself. To add a common comment, add an entry to that list. On a Not Acceptable report the lines are printed as bullets. Tap a photo to choose where its "Acceptable" / "Not Acceptable" label points (up to 3 places); a suggested defect is marked for you. Defects without a common comment (damaged traffic signs, other road assets; the `CHECKS` list) are only pointed out on the page, not printed. A warning shows when a remark describes a defect but the result is Acceptable.
 - Final slide wording follows the result:
-  - Acceptable: "Site was inspected and found satisfactory." / "We can issue the WCC|FCC Under RO Application No. ..."
-  - Not acceptable: "Site was inspected and found unsatisfactory." / "We cannot issue the WCC|FCC Under RO Application No. ..."
+  - Acceptable: "The site was inspected and found satisfactory." / "We can issue the WCC|FCC under RO Application No. ..."
+  - Not acceptable: "The site was inspected and found unsatisfactory." / "We cannot issue the WCC|FCC under RO Application No. ..."
 - **Approval note** (Acceptable WCC only): choose one of three wordings, or "No note". It is written as the blue note on the General Information slide and as the last note on the final slide.
 
 ## Run it
