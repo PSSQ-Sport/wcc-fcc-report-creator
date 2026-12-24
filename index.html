@@ -83,6 +83,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
    <div id="projBox"></div>
   </div>
   <div id="remBox" class="hid" style="margin-top:14px"><label class="f">Remarks / reason <span class="hint">(shown on the final slide when Not Acceptable)</span></label><textarea id="remarks" rows="3" placeholder="e.g. Reinstatement incomplete, debris not cleared"></textarea></div>
+  <div id="noteBox" class="grid" style="margin-top:14px">
+   <div><label class="f" for="noteBlue">Blue note <span class="hint">(General Information slide)</span></label><select id="noteBlue"></select><div class="st" id="noteBlueT"></div></div>
+   <div><label class="f" for="noteLast">Last note <span class="hint">(end of the final slide)</span></label><select id="noteLast"></select><div class="st" id="noteLastT"></div></div>
+  </div>
  </section>
 
  <section class="card"><h2>2 · Site photos</h2>
@@ -164,6 +168,10 @@ function readExifGps(buf){
   }catch(e){}
   return null;
 }
+// Approval note paragraphs: blue italic under the General Information list, black italic at the end of the final slide
+const blueNote=t=>`<a:p><a:pPr><a:lnSpc><a:spcPts val="2040"/></a:lnSpc></a:pPr><a:r><a:rPr lang="en-US" i="1" dirty="0"><a:solidFill><a:srgbClr val="00B0F0"/></a:solidFill></a:rPr><a:t> ${esc(t)}</a:t></a:r></a:p>`;
+const lastNote=t=>`<a:p><a:pPr algn="just"/><a:r><a:rPr lang="en-US" i="1" dirty="0"/><a:t>${esc(t)}</a:t></a:r></a:p>`;
+const addNote=(xml,p)=>{const i=xml.lastIndexOf('</p:txBody>');return xml.slice(0,i)+p+xml.slice(i)};
 const rep=(s,k,v)=>s.split('{{'+k+'}}').join(esc(v));
 // "Location" callout: box above the point (below when there is no room), pointer tip on the point
 const LOC_W=914400,LOC_H=272748,LOC_GAP=250000,SITE_H=6585252;
@@ -187,7 +195,12 @@ async function buildPptx(JSZip,tplB64,d){
   const T={TYPE:d.type,AUTH:d.authority,CONTRACTOR:d.contractor,RO:d.ro,PERMIT:d.permit,PROJECT:d.project,LOC:d.location,DATE:fmtDate(d.date),INSPECTOR:d.inspector,SR:d.sr.join(' & '),REC:d.acceptable?'Acceptable':'Not Acceptable',HDR:`${d.authority}, RO Application No. ${d.ro} , ${d.permit}`};
   const fill=s=>{for(const k in T)s=rep(s,k,T[k]);return s};
   // slides 1,2,7(no tokens)
-  for(const n of [1,2])put(`ppt/slides/slide${n}.xml`,fill(await rd(`ppt/slides/slide${n}.xml`)));
+  for(const n of [1,2]){
+    let s=fill(await rd(`ppt/slides/slide${n}.xml`));
+    // the template's last paragraph is an empty spacer: the blue note takes its place
+    if(n===2&&d.noteBlue){const i=s.lastIndexOf('<a:p>');s=addNote(s.slice(0,i)+s.slice(s.indexOf('</a:p>',i)+6),blueNote(d.noteBlue))}
+    put(`ppt/slides/slide${n}.xml`,s);
+  }
   // slide 6
   let s6=await rd('ppt/slides/slide6.xml');
   s6=rep(s6,'OBS',d.acceptable?'Site was inspected and found satisfactory.':'Site was inspected and found unsatisfactory.');
@@ -195,7 +208,9 @@ async function buildPptx(JSZip,tplB64,d){
   s6=rep(s6,'WORKLINE',`${d.contractor} carried out ${d.permit} RO.`);
   if(!d.acceptable&&d.remarks)s6=rep(s6,'REMARKS',d.remarks);
   else s6=s6.replace(/<a:p><a:pPr algn="just"\/><a:endParaRPr lang="en-US" dirty="0"\/><\/a:p><a:p><a:pPr algn="just"\/><a:r><a:rPr lang="en-US" b="1" dirty="0"\/><a:t>Remarks: <\/a:t>[\s\S]*?<\/a:p>/,'');
-  put('ppt/slides/slide6.xml',fill(s6));
+  s6=fill(s6);
+  if(d.noteLast)s6=addNote(s6,lastNote(d.noteLast));
+  put('ppt/slides/slide6.xml',s6);
   // location slide: one pre-marked map image, added further below
   const useMaps=d.includeLoc!==false&&!!(d.mapImg||d.mapSite);
   const s3src=await rd('ppt/slides/slide3.xml'),s3rels=await rd('ppt/slides/_rels/slide3.xml.rels');
@@ -270,9 +285,22 @@ function seg(id,opts,key,cb){
   function paint(){[...h.children].forEach((b,i)=>{const on=String(opts[i].v)===String(S[key]);b.className=(on?'on ':'')+(on&&opts[i].c?opts[i].c:'')})}
   paint();
 }
-seg('type',[{t:'WCC',v:'WCC'},{t:'FCC',v:'FCC'}],'type');
+// The approval notes only fit a WCC that is Acceptable, so they are hidden and left out otherwise
+const NOTES=[
+  ['1 · Current site conditions','WCC Request has been evaluated and approved based on the current site conditions.'],
+  ['2 · In compliance with ACOP','WCC Request has been evaluated and approved based on current site conditions and in compliance with ACOP.'],
+  ['3 · Monitor until FCC stage','WCC Request has been evaluated and approved based on the current site conditions that should be monitored through the maintenance period and inspected at FCC stage.']];
+const notesApply=()=>S.type==='WCC'&&S.acceptable;
+const noteText=id=>notesApply()&&$(id).value!==''?NOTES[+$(id).value][1]:'';
+function paintNotes(){$('noteBox').classList.toggle('hid',!notesApply());['noteBlue','noteLast'].forEach(id=>{$(id+'T').textContent=noteText(id)})}
+['noteBlue','noteLast'].forEach(id=>{NOTES.forEach((n,i)=>$(id).add(new Option(n[0],i)));$(id).add(new Option('No note',''))});
+// the last note follows the blue note until the user picks a different one
+$('noteBlue').onchange=()=>{if(!S.touched.noteLast)$('noteLast').value=$('noteBlue').value;paintNotes()};
+$('noteLast').onchange=()=>{S.touched.noteLast=true;paintNotes()};
+paintNotes();
+seg('type',[{t:'WCC',v:'WCC'},{t:'FCC',v:'FCC'}],'type',paintNotes);
 seg('permit',['Emergency','Normal','Occupancy'].map(x=>({t:x,v:x})),'permit');
-seg('result',[{t:'Acceptable',v:true,c:'good'},{t:'Not Acceptable',v:false,c:'bad'}],'acceptable',()=>$('remBox').classList.toggle('hid',S.acceptable));
+seg('result',[{t:'Acceptable',v:true,c:'good'},{t:'Not Acceptable',v:false,c:'bad'}],'acceptable',()=>{$('remBox').classList.toggle('hid',S.acceptable);paintNotes()});
 
 function combo(host,key,label,fixed,newLabel){
   const wrap=$(host);let val=fixed?fixed[0]:'';
@@ -538,7 +566,7 @@ const QMAP="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDA
 // ---------- export ----------
 $('go').onclick=async()=>{
   const d={type:S.type,permit:S.permit,acceptable:S.acceptable,authority:authC.get(),contractor:conC.get(),project:projC.get()||'N/A',
-    remarks:$('remarks').value.trim(),location:$('loc').value.trim(),date:$('date').value,ro:$('ro').value.trim(),
+    noteBlue:noteText('noteBlue'),noteLast:noteText('noteLast'),remarks:$('remarks').value.trim(),location:$('loc').value.trim(),date:$('date').value,ro:$('ro').value.trim(),
     inspector:$('insp').value.trim(),sr:[...$('sr').querySelectorAll('input:checked')].map(i=>i.value),photos:S.photos,mapImg:S.mapImg,mapSite:S.mapSite,siteMark:S.siteMark};
   const miss=[];
   if(!d.authority)miss.push('Service authority');if(!d.contractor)miss.push('Contractor');if(!d.ro)miss.push('RO application number');
